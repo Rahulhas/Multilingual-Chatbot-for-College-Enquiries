@@ -1,0 +1,29 @@
+# Environments & secrets
+**/.env
+**/.env.*
+!**/.env.example
+*.env.local
+
+# Virtual environments & Python caches
+**/.venv/
+**/__pycache__/
+**/*.pyc
+.pytest_cache/
+*.tsbuildinfo
+
+# Node & Frontend build artifacts
+Frontend/node_modules/
+Frontend/dist/
+
+# Vector database & runtime state
+**/chroma_db/
+Backend/unused-chroma/
+Backend/documents/
+*.sqlite3
+*.db
+.campusai/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
