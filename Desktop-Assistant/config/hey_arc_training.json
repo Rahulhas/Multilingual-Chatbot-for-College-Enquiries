@@ -1,0 +1,25 @@
+{
+  "wake_word": "Hey Arc",
+  "sample_rate": 16000,
+  "target_positive_samples": 20000,
+  "tts_engine": "piper",
+  "train_ratio": 0.8,
+  "validation_ratio": 0.1,
+  "test_ratio": 0.1,
+  "negative_sources": [
+    "Freesound",
+    "Open wake-word negative speech datasets",
+    "Local room recordings",
+    "Music",
+    "Normal conversation",
+    "Similar-sounding phrases"
+  ],
+  "augmentations": [
+    "additive noise",
+    "room impulse response",
+    "gain",
+    "speed",
+    "pitch",
+    "reverberation"
+  ]
+}
