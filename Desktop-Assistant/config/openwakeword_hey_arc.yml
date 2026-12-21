@@ -1,0 +1,32 @@
+model_name: hey_arc
+target_phrase:
+  - hey arc
+custom_negative_phrases:
+  - hey ark
+  - okay arc
+  - a hey art
+  - hey car
+  - hay arc
+output_dir: data/openwakeword
+piper_sample_generator_path: scripts
+n_samples: 16000
+n_samples_val: 2000
+tts_batch_size: 32
+augmentation_rounds: 8
+augmentation_batch_size: 64
+rir_paths:
+  - data/acoustics/rir
+background_paths:
+  - data/acoustics/background
+background_paths_duplication_rate:
+  - 1
+false_positive_validation_data_path: data/acoustics/false_positive_validation.npy
+feature_data_files: {}
+batch_n_per_class:
+  positive: 128
+  adversarial_negative: 128
+model_type: dnn
+layer_size: 128
+steps: 50000
+max_negative_weight: 1000
+target_false_positives_per_hour: 0.2

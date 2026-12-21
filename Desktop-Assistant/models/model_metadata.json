@@ -1,0 +1,10 @@
+{
+  "wake_word": "Hey ARC",
+  "model_status": "not_trained",
+  "model_format": "onnx",
+  "model_path": "models/hey_arc.onnx",
+  "training_pipeline": "openWakeWord",
+  "positive_source": "Piper TTS synthetic speech",
+  "metrics": null,
+  "note": "The metadata is not a claim that the model exists or has been evaluated."
+}
