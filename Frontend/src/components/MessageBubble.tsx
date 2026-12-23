@@ -53,10 +53,10 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
         className="flex justify-end"
       >
         <div className="flex max-w-[85%] sm:max-w-[75%] items-start gap-2.5">
-          <div className="rounded-2xl rounded-tr-sm bg-gradient-to-br from-indigo-600/90 to-violet-600/85 px-4 py-3 text-sm leading-relaxed text-white shadow-glow border border-indigo-400/30">
+          <div className="rounded-2xl rounded-tr-sm border border-white/[0.09] bg-white/[0.06] px-4 py-3 text-sm leading-relaxed text-slate-100 shadow-[0_8px_32px_rgba(0,0,0,0.12)]">
             <p className="whitespace-pre-wrap">{message.content}</p>
           </div>
-          <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-indigo-500/20 border border-indigo-400/30 text-indigo-200">
+          <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.04] text-slate-300">
             <UserIcon className="h-4 w-4" />
           </div>
         </div>
@@ -71,7 +71,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
       transition={{ duration: 0.28 }}
       className="flex items-start gap-3"
     >
-      <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl cosmic-gradient text-white shadow-glow">
+      <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.06] text-violet-100">
         <Bot className="h-4 w-4" />
       </div>
 
@@ -83,11 +83,11 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
         <div className="mb-2 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-xs text-slate-400">
             <span className="font-semibold text-slate-200">CampusAI</span>
-            <span className="rounded-md bg-white/5 px-1.5 py-0.5 text-[10px] uppercase text-cyan-300 border border-white/10">
+            <span className="rounded-md border border-white/[0.08] bg-white/[0.04] px-1.5 py-0.5 text-[10px] uppercase text-slate-400">
               {message.language}
             </span>
             {message.category && (
-              <span className="rounded-md bg-indigo-500/10 px-1.5 py-0.5 text-[10px] text-indigo-200 border border-indigo-400/20">
+              <span className="rounded-md border border-violet-300/10 bg-violet-300/[0.06] px-1.5 py-0.5 text-[10px] text-violet-200">
                 {message.category.replace('_', ' ')}
               </span>
             )}

@@ -28,7 +28,7 @@ export const LanguageSelector: React.FC<LanguageSelectorProps> = ({
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-midnight-950/80 p-1.5 border border-white/5">
+      <div className="grid grid-cols-2 gap-1 rounded-xl border border-white/[0.06] bg-white/[0.02] p-1">
         {LANGUAGE_OPTIONS.map((option) => {
           const active = value === option.code;
           return (
@@ -38,7 +38,7 @@ export const LanguageSelector: React.FC<LanguageSelectorProps> = ({
               onClick={() => onChange(option.code)}
               className={`rounded-lg px-2.5 py-1.5 text-xs font-medium transition-all ${
                 active
-                  ? 'bg-indigo-500/25 text-cyan-200 border border-indigo-400/40 shadow-sm'
+                  ? 'border border-white/10 bg-white/[0.09] text-white shadow-sm'
                   : 'text-slate-400 hover:text-slate-200 hover:bg-white/5 border border-transparent'
               }`}
             >

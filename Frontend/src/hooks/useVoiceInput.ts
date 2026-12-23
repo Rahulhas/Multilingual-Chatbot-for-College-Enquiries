@@ -1,25 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { voiceApi } from '../services/api';
 import { LanguageCode } from '../types';
-import { LANGUAGE_OPTIONS } from '../utils/i18n';
-
-interface SpeechRecognitionInstance {
-  lang: string;
-  interimResults: boolean;
-  continuous: boolean;
-  onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
-  onerror: ((event: { error: string }) => void) | null;
-  onend: (() => void) | null;
-  start: () => void;
-  stop: () => void;
-}
-
-declare global {
-  interface Window {
-    SpeechRecognition?: new () => SpeechRecognitionInstance;
-    webkitSpeechRecognition?: new () => SpeechRecognitionInstance;
-  }
-}
 
 interface UseVoiceInputOptions {
   language: LanguageCode;
@@ -35,7 +16,6 @@ export function useVoiceInput({ language, onTranscript }: UseVoiceInputOptions) 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const streamRef = useRef<MediaStream | null>(null);
-  const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
   const animationFrameRef = useRef<number | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
 
@@ -57,7 +37,6 @@ export function useVoiceInput({ language, onTranscript }: UseVoiceInputOptions) 
 
   useEffect(() => {
     return () => {
-      recognitionRef.current?.stop();
       if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
         mediaRecorderRef.current.stop();
       }
@@ -91,9 +70,6 @@ export function useVoiceInput({ language, onTranscript }: UseVoiceInputOptions) 
   };
 
   const stopListening = useCallback(() => {
-    recognitionRef.current?.stop();
-    recognitionRef.current = null;
-
     if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
       mediaRecorderRef.current.stop();
     }
@@ -114,7 +90,6 @@ export function useVoiceInput({ language, onTranscript }: UseVoiceInputOptions) 
       startVisualizer(stream);
       setIsListening(true);
 
-      // Prefer MediaRecorder + backend Whisper; fall back to Web Speech API if backend is unreachable
       chunksRef.current = [];
       const supportedMimeType = [
         'audio/webm;codecs=opus',
@@ -125,36 +100,6 @@ export function useVoiceInput({ language, onTranscript }: UseVoiceInputOptions) 
         ? new MediaRecorder(stream, { mimeType: supportedMimeType })
         : new MediaRecorder(stream);
       mediaRecorderRef.current = recorder;
-
-      let browserTranscript = '';
-      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-      if (SpeechRec) {
-        const recognition = new SpeechRec();
-        const locale =
-          LANGUAGE_OPTIONS.find((opt) => opt.code === language)?.speechLocale ?? 'en-IN';
-        recognition.lang = locale;
-        recognition.interimResults = false;
-        recognition.continuous = true;
-        recognition.onresult = (event) => {
-          const latest = event.results[event.results.length - 1];
-          if (latest?.[0]?.transcript) {
-            browserTranscript = `${browserTranscript} ${latest[0].transcript}`.trim();
-          }
-        };
-        recognition.onerror = () => {
-          // Whisper backend will still transcribe recorded audio
-        };
-        recognition.onend = () => {
-          // Keep MediaRecorder running until the user stops; Browser Web Speech
-          // ending does not end microphone recording or upload.
-        };
-        try {
-          recognition.start();
-          recognitionRef.current = recognition;
-        } catch {
-          // Ignore browser speech start errors
-        }
-      }
 
       recorder.ondataavailable = (event) => {
         if (event.data.size > 0) {
@@ -177,12 +122,12 @@ export function useVoiceInput({ language, onTranscript }: UseVoiceInputOptions) 
           if (result.text.trim()) {
             onTranscript(result.text.trim());
           }
-        } catch {
-          if (browserTranscript) {
-            onTranscript(browserTranscript);
-          } else {
-            setError('Speech transcription service unavailable right now. Please type or retry.');
-          }
+        } catch (err) {
+          setError(
+            err instanceof Error
+              ? err.message
+              : 'Speech transcription service unavailable right now. Please type or retry.'
+          );
         } finally {
           setIsTranscribing(false);
         }
