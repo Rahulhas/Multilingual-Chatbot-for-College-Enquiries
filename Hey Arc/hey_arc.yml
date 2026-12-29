@@ -1,0 +1,57 @@
+## Hey Arc openWakeWord training config (low-storage CPU run)
+model_name: "hey_arc"
+
+target_phrase:
+  - "hey arc"
+
+# 7 confusable negatives repeated so they make up a meaningful share (~6.5%)
+# alongside ~30,000 auto-generated adversarial texts. Never include "hey ark".
+custom_negative_phrases:
+  - "hey mark"
+  - "hey art"
+  - "hey are"
+  - "hey arm"
+  - "hey park"
+  - "the arc"
+  - "arcade"
+# NOTE: train.py reads this list directly; scripts/06_train.sh expands the
+# YAML via Python if needed, or we store the repeated list explicitly below.
+
+n_samples: 30000
+n_samples_val: 5000
+
+# Lower TTS batch size for CPU (15.7 GB RAM, ~5 GB free at check time)
+tts_batch_size: 28
+augmentation_batch_size: 16
+
+piper_sample_generator_path: "./piper-sample-generator-master"
+output_dir: "./output_hey_arc"
+
+rir_paths:
+  - "./data/mit_rirs"
+
+background_paths:
+  - "./data/audioset_16k"
+  - "./data/fma_16k"
+
+background_paths_duplication_rate:
+  - 1
+  - 1
+
+false_positive_validation_data_path: "./data/validation_set_features.npy"
+augmentation_rounds: 1
+
+feature_data_files:
+  "ACAV100M_sample": "./data/openwakeword_features_ACAV100M_quarter.npy"
+
+batch_n_per_class:
+  "ACAV100M_sample": 1024
+  "adversarial_negative": 50
+  "positive": 50
+
+model_type: "dnn"
+layer_size: 32
+
+steps: 50000
+max_negative_weight: 1500
+target_false_positives_per_hour: 0.2
