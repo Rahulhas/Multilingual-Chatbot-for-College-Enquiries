@@ -12,6 +12,7 @@ interface ChatHeaderProps {
   onOpenMobileMenu: () => void;
   onToggleSidebar: () => void;
   isSidebarCollapsed: boolean;
+  showWebSearchStatus?: boolean;
 }
 
 export const ChatHeader: React.FC<ChatHeaderProps> = ({
@@ -21,6 +22,7 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
   onOpenMobileMenu,
   onToggleSidebar,
   isSidebarCollapsed,
+  showWebSearchStatus = true,
 }) => {
   const activeLang = LANGUAGE_OPTIONS.find((l) => l.code === preferredLanguage);
 
@@ -62,23 +64,25 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
       </div>
 
       <div className="flex items-center gap-2">
-        <span
-          className="hidden items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.035] px-3 py-2 text-[10px] font-medium text-slate-400 md:inline-flex"
-          title={
-            webSearchStatus === 'available'
-              ? 'Live web search is configured'
-              : 'Live web search is not configured or unavailable'
-          }
-        >
-          <Sparkles
-            className={`h-3 w-3 ${webSearchStatus === 'available' ? 'text-violet-200' : 'text-slate-500'}`}
-          />
-          {webSearchStatus === 'available'
-            ? 'RAG + Live Search Active'
-            : webSearchStatus === 'checking'
-              ? 'Checking Web Search…'
-              : 'RAG Active · Live Search Off'}
-        </span>
+        {showWebSearchStatus && (
+          <span
+            className="hidden items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.035] px-3 py-2 text-[10px] font-medium text-slate-400 md:inline-flex"
+            title={
+              webSearchStatus === 'available'
+                ? 'Live web search is configured'
+                : 'Live web search is not configured or unavailable'
+            }
+          >
+            <Sparkles
+              className={`h-3 w-3 ${webSearchStatus === 'available' ? 'text-violet-200' : 'text-slate-500'}`}
+            />
+            {webSearchStatus === 'available'
+              ? 'RAG + Live Search Active'
+              : webSearchStatus === 'checking'
+                ? 'Checking Web Search…'
+                : 'RAG Active · Live Search Off'}
+          </span>
+        )}
 
         <span className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.035] px-3 py-2 text-[10px] font-medium text-slate-300">
           <Globe className="h-3.5 w-3.5 text-slate-400" />

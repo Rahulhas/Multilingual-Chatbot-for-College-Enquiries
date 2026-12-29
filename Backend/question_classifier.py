@@ -40,6 +40,7 @@ KNOWN_INSTITUTIONS = (
     "University of Delhi",
     "NIT Karnataka",
     "National Institute of Technology Karnataka",
+    "KLE Technological University",
 )
 
 INSTITUTION_ALIASES = {
@@ -65,13 +66,41 @@ INSTITUTION_ALIASES = {
         "visvesvaraya technological university",
         "vtu",
     ),
+    "KLE Technological University": (
+        "kle technological university",
+        "kle tech",
+        "kletech",
+    ),
 }
+
+GENERIC_INSTITUTION_RE = re.compile(
+    r"\b(?:[A-Za-z0-9&.'’()-]+\s+){1,5}"
+    r"(?:university|college|institute|school)\b",
+    re.IGNORECASE,
+)
+INSTITUTION_CONNECTOR_RE = re.compile(r"\b(?:at|of|for|in)\s+", re.IGNORECASE)
+INSTITUTION_STOPWORDS = {"a", "an", "the", "what", "which", "is", "are"}
+
+
+def _generic_institution_names(text: str) -> list[str]:
+    institutions: list[str] = []
+    for match in GENERIC_INSTITUTION_RE.finditer(text):
+        phrase = match.group().strip()
+        connectors = list(INSTITUTION_CONNECTOR_RE.finditer(phrase))
+        if connectors:
+            phrase = phrase[connectors[-1].end() :]
+        words = phrase.split()
+        while words and words[0].lower() in INSTITUTION_STOPWORDS:
+            words.pop(0)
+        if len(words) >= 2:
+            institution = " ".join(words)
+            if institution not in institutions:
+                institutions.append(institution)
+    return institutions
 
 
 def extract_institution(text: str) -> Optional[str]:
     for institution, aliases in INSTITUTION_ALIASES.items():
-        if institution not in KNOWN_INSTITUTIONS:
-            pass
         for alias in aliases:
             if re.search(rf"(?<![a-z0-9]){re.escape(alias)}(?![a-z0-9])", text, re.IGNORECASE):
                 return institution
@@ -79,6 +108,9 @@ def extract_institution(text: str) -> Optional[str]:
         for alias in (institution,):
             if re.search(rf"(?<![a-z0-9]){re.escape(alias)}(?![a-z0-9])", text, re.IGNORECASE):
                 return institution
+    generic_institutions = _generic_institution_names(text)
+    if generic_institutions:
+        return generic_institutions[0]
     return None
 
 
@@ -96,6 +128,11 @@ def extract_institutions(text: str) -> list[str]:
             continue
         if re.search(rf"(?<![a-z0-9]){re.escape(canonical)}(?![a-z0-9])", text, re.IGNORECASE):
             found.append(canonical)
+    found_names = {institution.lower() for institution in found}
+    for institution in _generic_institution_names(text):
+        if institution.lower() not in found_names:
+            found.append(institution)
+            found_names.add(institution.lower())
     return found
 
 

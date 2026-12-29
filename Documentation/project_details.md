@@ -18,13 +18,13 @@ For **every** incoming message (`POST /api/chat`), the backend executes:
    - **ChromaDB RAG (`rag.py`)**: Uses cross-lingual English query expansion for Hindi/Kannada questions and retrieves the top 4 chunks from indexed PDF/DOCX documents.
    - **Automatic Internet Search (`web_search.py`)**: Queries Tavily on *every* question. Results are classified (`official_web`, `web`, `social`) and ranked so official college domains and `.edu`/`.ac.in`/`.gov.in` portals appear above general web results and unverified social media posts.
 3. **Grounded Generation (`ai_service.py`)**: Formats retrieved evidence with trust labels (`VERIFIED/OFFICIAL` vs `UNVERIFIED/GENERAL`), publication dates, and `[index]` citations, then calls the active LLM (`groq`, `openai`, or `gemini`) with automatic failover across configured keys.
-4. **Persistence**: Saves user & assistant messages to MySQL only when a valid registered-user JWT is present; guest sessions remain temporary.
+4. **Persistence**: Saves user & assistant messages to MySQL for signed-in accounts; guest sessions remain temporary.
 
 ---
 
 ## 3. Security & Privacy Guarantees
-- Passwords hashed using `bcrypt` (`Backend/auth.py`).
-- Stateless 24-hour JWT tokens validated on `/api/auth/me`, `/api/auth/profile`, and `/api/conversations/*`.
+- Local authentication stores bcrypt password hashes in MySQL and signs access/refresh JWTs with the backend secret.
+- Backend JWT verification is required on `/api/auth/me`, `/api/auth/profile`, and `/api/conversations/*`.
 - Strict ownership checks (`Conversation.user_id == current_user.id`) prevent cross-user access.
 - Desktop Assistant inspects 80ms PCM frames strictly in RAM for wake-word detection and records/transmits audio **only after** the wake word score meets `WAKE_WORD_THRESHOLD`.
 - All API keys live exclusively in `Backend/.env` and are never exposed to the browser.

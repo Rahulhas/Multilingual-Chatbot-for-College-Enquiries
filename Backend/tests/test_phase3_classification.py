@@ -25,6 +25,22 @@ def test_college_specific_enquiry_identifies_known_institution():
     assert institution == "Bangalore University"
 
 
+def test_college_specific_enquiry_identifies_unlisted_institution():
+    category, institution, _ = classify_question(
+        "What is the MCA fee at North Valley Institute?"
+    )
+    assert category == "college_specific"
+    assert institution == "North Valley Institute"
+
+
+def test_college_specific_enquiry_identifies_kle_technological_university():
+    category, institution, _ = classify_question(
+        "what is the mca fees of KLE TECHNOLOGICAL UNIVERSITY Hubli?"
+    )
+    assert category == "college_specific"
+    assert institution == "KLE Technological University"
+
+
 def test_comparison_and_current_categories():
     assert classify_question("Compare MCA fees at government and private colleges")[0] == "comparison"
     assert classify_question("Is MCA admission currently open?")[0] == "current"

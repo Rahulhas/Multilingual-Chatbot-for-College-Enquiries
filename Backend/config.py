@@ -27,15 +27,18 @@ class Settings(BaseSettings):
     college_official_domain: str = ""
     college_social_handles: str = ""
 
-    # MySQL & Auth
+    # MySQL & local JWT authentication
     database_url: str = "mysql+pymysql://root:password@localhost:3306/college_chatbot"
     jwt_secret_key: str = "dev-only-change-before-production"
     jwt_algorithm: str = "HS256"
     jwt_expire_minutes: int = 1440
+    jwt_refresh_expire_days: int = 30
 
     # AI Providers
     ai_provider: str = "groq"
     ai_temperature: float = 0.2
+    ai_provider_timeout_seconds: float = 25.0
+    ai_generation_timeout_seconds: float = 50.0
     groq_api_key: str = ""
     groq_model: str = "openai/gpt-oss-120b"
     openai_api_key: str = ""
@@ -78,12 +81,10 @@ class Settings(BaseSettings):
     def validate_production(self) -> None:
         if self.app_env.strip().lower() != "production":
             return
-        weak_secrets = {
-            "",
-            "dev-only-change-before-production",
-            "change-this-to-a-long-random-secret-key",
-        }
-        if self.jwt_secret_key.strip() in weak_secrets or len(self.jwt_secret_key.strip()) < 32:
+        if (
+            self.jwt_secret_key == "dev-only-change-before-production"
+            or len(self.jwt_secret_key.strip()) < 32
+        ):
             raise RuntimeError("Production JWT_SECRET_KEY must be at least 32 characters.")
         if not self.database_url.strip() or "password" in self.database_url.lower():
             raise RuntimeError("Production DATABASE_URL must use configured credentials.")

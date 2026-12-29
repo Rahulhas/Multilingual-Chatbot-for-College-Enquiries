@@ -1,5 +1,14 @@
 export type LanguageCode = 'auto' | 'en' | 'hi' | 'kn';
 export type ResolvedLanguage = 'en' | 'hi' | 'kn';
+export type VoiceGender = 'female' | 'male';
+export type SpeechStyle = 'natural' | 'friendly' | 'professional' | 'calm' | 'energetic';
+
+export interface VoiceSettings {
+  gender: VoiceGender;
+  style: SpeechStyle;
+  speed: number;
+  pitch: number;
+}
 
 export type SourceCategory = 'college_doc' | 'official_web' | 'web' | 'social';
 export type QuestionCategory =
@@ -51,11 +60,6 @@ export interface UserProfile {
   email: string;
   preferredLanguage: LanguageCode;
   createdAt: string;
-}
-
-export interface AuthResponse {
-  accessToken: string;
-  user: UserProfile;
 }
 
 export interface ChatRequestPayload {

@@ -63,7 +63,6 @@ export const LoginPage: React.FC = () => {
             {error}
           </div>
         )}
-
         <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
           <div>
             <label className="mb-1.5 block text-xs font-medium text-slate-300">Email Address</label>

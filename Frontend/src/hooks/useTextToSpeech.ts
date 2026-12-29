@@ -2,10 +2,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { voiceApi } from '../services/api';
 import { ResolvedLanguage } from '../types';
 import { LANGUAGE_OPTIONS } from '../utils/i18n';
+import { useVoiceSettings } from '../context/VoiceSettingsContext';
 
 export function useTextToSpeech() {
   const [speakingMessageId, setSpeakingMessageId] = useState<string | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const { voiceSettings } = useVoiceSettings();
 
   const stop = useCallback(() => {
     if (audioRef.current) {
@@ -44,7 +46,7 @@ export function useTextToSpeech() {
       }
 
       try {
-        const audioBlob = await voiceApi.synthesizeSpeech(plainText, language);
+        const audioBlob = await voiceApi.synthesizeSpeech(plainText, language, voiceSettings);
         const url = URL.createObjectURL(audioBlob);
         const audio = new Audio(url);
         audioRef.current = audio;
@@ -63,6 +65,16 @@ export function useTextToSpeech() {
           const utterance = new SpeechSynthesisUtterance(plainText);
           utterance.lang =
             LANGUAGE_OPTIONS.find((opt) => opt.code === language)?.speechLocale ?? 'en-IN';
+          utterance.rate = voiceSettings.speed;
+          utterance.pitch = voiceSettings.pitch;
+          const voiceNamePattern =
+            voiceSettings.gender === 'female'
+              ? /(female|woman|zira|samantha|victoria|karen|susan|aria|jenny)/i
+              : /(male|man|david|mark|daniel|alex|guy)/i;
+          const matchingVoice = window.speechSynthesis
+            .getVoices()
+            .find((voice) => voiceNamePattern.test(`${voice.name} ${voice.voiceURI}`));
+          if (matchingVoice) utterance.voice = matchingVoice;
           utterance.onend = () => setSpeakingMessageId(null);
           utterance.onerror = () => setSpeakingMessageId(null);
           window.speechSynthesis.speak(utterance);
@@ -71,7 +83,7 @@ export function useTextToSpeech() {
         }
       }
     },
-    [speakingMessageId, stop]
+    [speakingMessageId, stop, voiceSettings]
   );
 
   return {

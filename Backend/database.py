@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from typing import Generator
 from sqlalchemy import DateTime, ForeignKey, JSON, String, Text, create_engine, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship, sessionmaker
-from config import get_settings
+from config import BASE_DIR, get_settings
 
 logger = logging.getLogger(__name__)
 
@@ -23,7 +23,7 @@ class User(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     full_name: Mapped[str] = mapped_column(String(100), nullable=False)
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True, nullable=False)
-    password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
     preferred_language: Mapped[str] = mapped_column(String(10), nullable=False, default="auto")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
@@ -79,13 +79,37 @@ class Message(Base):
 
 
 settings = get_settings()
-_connect_args = {"connect_timeout": 2} if settings.database_url.startswith("mysql") else {}
-engine = create_engine(
-    settings.database_url,
-    pool_pre_ping=True,
-    connect_args=_connect_args,
-    future=True,
-)
+
+
+def _build_engine(url: str):
+    connect_args = {"connect_timeout": 2} if url.startswith("mysql") else {}
+    if url.startswith("sqlite"):
+        connect_args = {"check_same_thread": False}
+    return create_engine(url, pool_pre_ping=True, connect_args=connect_args, future=True)
+
+
+def _database_connects(candidate) -> bool:
+    try:
+        with candidate.connect() as conn:
+            conn.execute(text("SELECT 1"))
+        return True
+    except Exception as exc:
+        logger.warning("Database connection failed (%s).", type(exc).__name__)
+        return False
+
+
+engine = _build_engine(settings.database_url)
+using_local_sqlite = False
+if settings.database_url.startswith("mysql") and not _database_connects(engine):
+    engine.dispose()
+    sqlite_path = BASE_DIR / "local_campusai.db"
+    logger.warning(
+        "MySQL is unavailable. Account data will be stored in %s until DATABASE_URL connects.",
+        sqlite_path.name,
+    )
+    engine = _build_engine(f"sqlite:///{sqlite_path.as_posix()}")
+    using_local_sqlite = True
+
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, future=True)
 
 
@@ -93,8 +117,15 @@ def init_db() -> bool:
     """Create tables on startup if MySQL is reachable. Returns True if connected."""
     try:
         Base.metadata.create_all(bind=engine)
-        if settings.database_url.startswith("mysql"):
+        if settings.database_url.startswith("mysql") and not using_local_sqlite:
             with engine.begin() as conn:
+                password_hash_column = conn.execute(
+                    text("SHOW COLUMNS FROM users LIKE 'password_hash'")
+                ).mappings().first()
+                if password_hash_column and password_hash_column["Null"] == "NO":
+                    conn.execute(
+                        text("ALTER TABLE users MODIFY COLUMN password_hash VARCHAR(255) NULL")
+                    )
                 exists = conn.execute(text("SHOW COLUMNS FROM messages LIKE 'source'")).first()
                 if not exists:
                     conn.execute(

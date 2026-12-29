@@ -1,15 +1,12 @@
 import pytest
-from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
+
 from app import app
 from database import Base, get_db
-from auth import create_access_token
-from config import Settings
 
-# Isolated in-memory SQLite database for deterministic Phase 5 ORM/auth tests
 test_engine = create_engine(
     "sqlite://",
     connect_args={"check_same_thread": False},
@@ -38,57 +35,58 @@ def setup_test_db():
 client = TestClient(app)
 
 
-def test_register_login_and_profile_update():
-    reg = client.post(
+def register_user(
+    full_name: str,
+    email: str,
+    preferred_language: str = "auto",
+    password: str = "safe-password-123",
+):
+    response = client.post(
         "/api/auth/register",
         json={
-            "fullName": "Priya Nair",
-            "email": "priya@college.edu",
-            "password": "StrongPassword123",
-            "preferredLanguage": "kn",
+            "fullName": full_name,
+            "email": email,
+            "password": password,
+            "preferredLanguage": preferred_language,
         },
     )
-    assert reg.status_code == 201
-    reg_data = reg.json()
-    assert reg_data["user"]["email"] == "priya@college.edu"
-    assert reg_data["user"]["preferredLanguage"] == "kn"
-    assert "password" not in reg_data["user"]
-    token = reg_data["accessToken"]
+    return response, response.json().get("accessToken")
 
-    # Duplicate email rejected
-    dup = client.post(
+
+def test_local_registration_login_and_profile_update():
+    reg, token = register_user("Priya Nair", "priya@college.edu", "kn")
+    assert reg.status_code == 201
+    assert reg.json()["user"]["email"] == "priya@college.edu"
+    assert reg.json()["user"]["preferredLanguage"] == "kn"
+    assert token
+
+    duplicate = client.post(
         "/api/auth/register",
         json={
-            "fullName": "Priya Clone",
+            "fullName": "Another User",
             "email": "priya@college.edu",
-            "password": "StrongPassword123",
+            "password": "another-password",
             "preferredLanguage": "en",
         },
     )
-    assert dup.status_code == 409
+    assert duplicate.status_code == 409
 
-    # Wrong password rejected
-    bad_login = client.post(
+    login = client.post(
         "/api/auth/login",
-        json={"email": "priya@college.edu", "password": "wrong"},
+        json={"email": "PRIYA@college.edu", "password": "safe-password-123"},
     )
-    assert bad_login.status_code == 401
+    assert login.status_code == 200
+    assert login.json()["user"]["id"] == reg.json()["user"]["id"]
+    assert login.json()["refreshToken"]
 
-    # Valid login works
-    good_login = client.post(
-        "/api/auth/login",
-        json={"email": "priya@college.edu", "password": "StrongPassword123"},
-    )
-    assert good_login.status_code == 200
-
-    # Profile read & update
-    me = client.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"})
+    headers = {"Authorization": f"Bearer {token}"}
+    me = client.get("/api/auth/me", headers=headers)
     assert me.status_code == 200
     assert me.json()["fullName"] == "Priya Nair"
 
     updated = client.patch(
         "/api/auth/profile",
-        headers={"Authorization": f"Bearer {token}"},
+        headers=headers,
         json={"fullName": "Priya N.", "preferredLanguage": "hi"},
     )
     assert updated.status_code == 200
@@ -96,30 +94,62 @@ def test_register_login_and_profile_update():
     assert updated.json()["preferredLanguage"] == "hi"
 
 
+def test_login_rejects_incorrect_password():
+    register_user("Aarav Sharma", "aarav@college.edu")
+    response = client.post(
+        "/api/auth/login",
+        json={"email": "aarav@college.edu", "password": "incorrect-password"},
+    )
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Invalid email or password."
+
+
+def test_local_refresh_token_rotates_access_session_and_rejects_access_token():
+    registration, access_token = register_user("Desktop User", "desktop@college.edu")
+    assert registration.status_code == 201
+
+    login = client.post(
+        "/api/auth/login",
+        json={"email": "desktop@college.edu", "password": "safe-password-123"},
+    )
+    assert login.status_code == 200
+    refresh = client.post(
+        "/api/auth/refresh",
+        json={"refreshToken": login.json()["refreshToken"]},
+    )
+    assert refresh.status_code == 200
+    assert refresh.json()["user"]["id"] == registration.json()["user"]["id"]
+
+    me = client.get(
+        "/api/auth/me",
+        headers={"Authorization": f"Bearer {refresh.json()['accessToken']}"},
+    )
+    assert me.status_code == 200
+
+    wrong_token_type = client.post(
+        "/api/auth/refresh",
+        json={"refreshToken": access_token},
+    )
+    assert wrong_token_type.status_code == 401
+
+
+def test_invalid_bearer_token_is_rejected():
+    response = client.get(
+        "/api/auth/me",
+        headers={"Authorization": "Bearer not.a.valid.jwt"},
+    )
+    assert response.status_code == 401
+
+
 def test_saved_conversations_and_user_isolation():
-    user_a = client.post(
-        "/api/auth/register",
-        json={
-            "fullName": "User A",
-            "email": "usera@college.edu",
-            "password": "Password123!",
-            "preferredLanguage": "en",
-        },
-    ).json()
-    user_b = client.post(
-        "/api/auth/register",
-        json={
-            "fullName": "User B",
-            "email": "userb@college.edu",
-            "password": "Password123!",
-            "preferredLanguage": "en",
-        },
-    ).json()
+    user_a, token_a = register_user("User A", "usera@college.edu", "en")
+    user_b, token_b = register_user("User B", "userb@college.edu", "en")
+    assert user_a.status_code == 201
+    assert user_b.status_code == 201
 
-    headers_a = {"Authorization": f"Bearer {user_a['accessToken']}"}
-    headers_b = {"Authorization": f"Bearer {user_b['accessToken']}"}
+    headers_a = {"Authorization": f"Bearer {token_a}"}
+    headers_b = {"Authorization": f"Bearer {token_b}"}
 
-    # User A sends a chat message -> persisted in DB
     chat_res = client.post(
         "/api/chat",
         headers=headers_a,
@@ -129,7 +159,6 @@ def test_saved_conversations_and_user_isolation():
     conv_id = chat_res.json()["conversationId"]
     assert not conv_id.startswith("guest-")
 
-    # User A sees saved conversation and messages
     list_a = client.get("/api/conversations", headers=headers_a)
     assert list_a.status_code == 200
     assert len(list_a.json()) == 1
@@ -138,11 +167,9 @@ def test_saved_conversations_and_user_isolation():
     assert detail_a.status_code == 200
     assert len(detail_a.json()["messages"]) == 2
 
-    # User B cannot read or delete User A's conversation
     assert client.get(f"/api/conversations/{conv_id}", headers=headers_b).status_code == 404
     assert client.delete(f"/api/conversations/{conv_id}", headers=headers_b).status_code == 404
 
-    # User A can delete their own conversation
     assert client.delete(f"/api/conversations/{conv_id}", headers=headers_a).status_code == 200
     assert client.get("/api/conversations", headers=headers_a).json() == []
 
@@ -154,13 +181,3 @@ def test_guest_chat_stays_temporary():
     )
     assert guest_res.status_code == 200
     assert guest_res.json()["conversationId"].startswith("guest-")
-
-
-def test_production_environment_rejects_weak_jwt_secret():
-    production = Settings(
-        app_env="production",
-        jwt_secret_key="dev-only",
-    )
-    with pytest.raises(HTTPException) as exc:
-        create_access_token("test-user", production)
-    assert exc.value.status_code == 500

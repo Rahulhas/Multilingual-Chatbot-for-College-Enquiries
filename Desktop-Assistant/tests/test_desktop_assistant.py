@@ -1,3 +1,4 @@
+import json
 from unittest.mock import MagicMock, patch
 import numpy as np
 import pytest
@@ -44,6 +45,29 @@ def test_app_defaults_to_hey_arc_and_starts_listening_automatically(monkeypatch)
         threshold=0.5,
     )
     root.after.assert_called_once_with(500, app._start_listening)
+
+
+def test_muted_app_does_not_claim_to_listen_and_unmute_starts_listener():
+    app = DesktopAssistantApp.__new__(DesktopAssistantApp)
+    app.settings = AssistantSettings(muted=True)
+    app.listener = MagicMock()
+    app.listener.is_running = False
+    app.root = MagicMock()
+    app.mute_btn = MagicMock()
+    app._update_status = MagicMock()
+    app._append_log = MagicMock()
+
+    app._start_listening()
+
+    app._update_status.assert_called_once_with("paused", "Paused (Microphone Muted)")
+    app.listener.start.assert_not_called()
+
+    with patch.object(AssistantSettings, "save"):
+        app._toggle_mute()
+
+    assert app.settings.muted is False
+    app.listener.set_muted.assert_called_once_with(False)
+    app.listener.start.assert_called_once()
 
 
 def test_wake_word_detector_requires_load_before_predict():
@@ -160,6 +184,56 @@ def test_desktop_auth_clears_token_when_rejected(tmp_path):
         assert auth.load_existing_session() is None
     assert auth.access_token is None
     assert not token_path.exists()
+
+
+def test_desktop_auth_saves_local_refresh_token(tmp_path):
+    token_path = tmp_path / "desktop_auth.json"
+    auth = DesktopAuthenticationService("http://127.0.0.1:8000/api", token_path)
+    response = MagicMock(status_code=200)
+    response.json.return_value = {
+        "accessToken": "access-token",
+        "refreshToken": "refresh-token",
+        "user": {"id": "u1", "fullName": "Signed User"},
+    }
+
+    with patch("backend.authentication_service.requests.post", return_value=response):
+        user = auth.login("signed@example.com", "password")
+
+    saved = json.loads(token_path.read_text(encoding="utf-8"))
+    assert user["fullName"] == "Signed User"
+    assert saved["accessToken"] == "access-token"
+    assert saved["refreshToken"] == "refresh-token"
+
+
+def test_desktop_auth_refreshes_expired_local_token(tmp_path):
+    token_path = tmp_path / "desktop_auth.json"
+    token_path.write_text(
+        json.dumps({"accessToken": "expired-token", "refreshToken": "refresh-token"}),
+        encoding="utf-8",
+    )
+    auth = DesktopAuthenticationService("http://127.0.0.1:8000/api", token_path)
+    rejected = MagicMock(status_code=401)
+    refreshed = MagicMock(status_code=200)
+    refreshed.json.return_value = {
+        "accessToken": "fresh-token",
+        "refreshToken": "rotated-refresh-token",
+        "user": {"id": "u1", "fullName": "Signed User"},
+    }
+    valid = MagicMock(status_code=200)
+    valid.json.return_value = {"id": "u1", "fullName": "Signed User"}
+
+    with (
+        patch(
+            "backend.authentication_service.requests.get",
+            side_effect=[rejected, valid],
+        ),
+        patch("backend.authentication_service.requests.post", return_value=refreshed),
+    ):
+        user = auth.load_existing_session()
+
+    assert user["fullName"] == "Signed User"
+    assert auth.access_token == "fresh-token"
+    assert auth.refresh_token == "rotated-refresh-token"
 
 
 def test_guest_history_is_not_requested():

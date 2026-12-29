@@ -19,6 +19,8 @@ def test_detects_english_hindi_kannada_and_mixed_languages():
     # Hinglish & Kanglish mixed queries
     assert svc.detect_language_details("BTech admission kab start hoga aur fees kitni hai?") == ("hi", True)
     assert svc.detect_language_details("Hostel fees eshtu matte exam yavaga start agutte?") == ("kn", True)
+    assert svc.detect_language_details("Mca admission padeyalu process yenide") == ("kn", True)
+    assert svc.detect_language_details("mca ka admission process kya hai") == ("hi", True)
 
 
 def test_manual_language_lock_never_overrides():
@@ -145,4 +147,5 @@ async def test_chatbot_keeps_missing_program_evidence_out_of_context():
     assert response.sources == []
     assert "75,000" not in captured_messages[0]["content"]
     assert "online verification is unavailable" in captured_messages[0]["content"]
+    assert "ask one concise clarifying question" in captured_messages[0]["content"]
     assert "Related FAQs" in captured_messages[0]["content"]

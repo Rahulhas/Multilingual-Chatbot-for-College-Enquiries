@@ -1,10 +1,11 @@
 {
   "wake_word": "Hey ARC",
-  "model_status": "not_trained",
+  "model_status": "trained_unverified",
   "model_format": "onnx",
   "model_path": "models/hey_arc.onnx",
   "training_pipeline": "openWakeWord",
   "positive_source": "Piper TTS synthetic speech",
   "metrics": null,
-  "note": "The metadata is not a claim that the model exists or has been evaluated."
+  "model_sha256": "65cc7ca7189fb2e5bdbe2c1924ce07255c5632388390d1e0434612c34ff2fa23",
+  "note": "The model was trained and is usable by openWakeWord. Independent real-world wake-word and false-activation evaluation is still required."
 }

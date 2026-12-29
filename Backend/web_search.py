@@ -157,14 +157,27 @@ class TavilySearchProvider(BaseSearchProvider):
         target_limit = max_results or self.settings.search_max_results
         queries = await prepare_search_queries(question, detected_lang, self.settings)
 
-        raw_results: List[Dict[str, Any]] = []
-        for idx, query in enumerate(queries):
-            per_query_limit = target_limit if len(queries) == 1 else max(3, target_limit - idx)
+        async def search_query(query: str, per_query_limit: int) -> List[Dict[str, Any]]:
             try:
-                results = await asyncio.to_thread(self._run_tavily_sync, query, per_query_limit)
-                raw_results.extend(results)
+                return await asyncio.to_thread(
+                    self._run_tavily_sync,
+                    query,
+                    per_query_limit,
+                )
             except Exception as exc:
                 logger.warning("Tavily search error for query '%s': %s", query, exc)
+                return []
+
+        raw_result_groups = await asyncio.gather(
+            *(
+                search_query(
+                    query,
+                    target_limit if len(queries) == 1 else max(3, target_limit - idx),
+                )
+                for idx, query in enumerate(queries)
+            )
+        )
+        raw_results = [item for group in raw_result_groups for item in group]
 
         # Deduplicate by URL and rank official college sources first
         seen_urls = set()

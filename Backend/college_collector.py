@@ -69,20 +69,25 @@ class CollegeWebsiteCollector:
         self,
         institution: str,
         detected_lang: str = "en",
+        search_results: list[SourceCitation] | None = None,
     ) -> str | None:
         configured = self.settings.college_official_domain.strip().removeprefix("www.")
         if configured:
             return f"https://{configured}"
 
-        results: list[SourceCitation] = await self.search_provider.search(
-            f"{institution} official website admissions courses fees",
-            detected_lang=detected_lang,  # type: ignore[arg-type]
-            max_results=10,
-        )
+        results = search_results
+        if results is None:
+            results = await self.search_provider.search(
+                f"{institution} official website admissions courses fees",
+                detected_lang=detected_lang,  # type: ignore[arg-type]
+                max_results=10,
+            )
         institution_words = {
             re.sub(r"[^a-z0-9]", "", word)
             for word in institution.lower().split()
-            if len(word) >= 4
+            if len(word) >= 3
+            and word.lower()
+            not in {"university", "college", "institute", "school", "technological", "technology"}
         }
         candidates: list[tuple[int, str]] = []
         for result in results:

@@ -2,15 +2,16 @@
 
 ## Installation
 
-1. Install Python 3.10 or newer, Node.js 18 or newer, and optional MySQL 8.0.
+1. Install Python 3.10 or newer, Node.js 18 or newer, and MySQL 8.0 for registered profiles and saved chats.
 2. Copy `Backend/.env.example` to `Backend/.env`.
-3. Configure API keys and replace the development JWT secret before production use.
-4. Create the MySQL database using `Database/schema.sql`, or use guest mode without MySQL.
-5. Install backend dependencies:
+3. Configure a valid `DATABASE_URL` and a unique `JWT_SECRET_KEY` (at least 32 characters) in `Backend/.env`.
+4. Configure AI provider keys with available quota and `TAVILY_API_KEY` for live web search.
+5. Create the MySQL database using `Database/schema.sql`.
+6. Install backend dependencies:
    `cd Backend && .\.venv\Scripts\python.exe -m pip install -r requirements.txt`
-6. Install frontend dependencies:
+7. Install frontend dependencies:
    `cd Frontend && npm.cmd install`
-7. Start everything with `start_servers.bat`.
+8. Start everything with `start_servers.bat`.
 
 ## User Guide
 
@@ -20,6 +21,7 @@
 - Source links open in the browser.
 - Guests receive temporary conversations.
 - Registered users can save, load, and delete their conversations.
+- Registration and sign-in use email/password accounts stored in MySQL; passwords are stored as bcrypt hashes.
 - The browser microphone requires permission and HTTPS or localhost.
 - The desktop assistant starts listening for its configured wake word and requires a working microphone.
 

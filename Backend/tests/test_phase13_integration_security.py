@@ -38,10 +38,27 @@ def isolated_db():
 client = TestClient(app)
 
 
+def create_local_user(
+    full_name: str,
+    email: str,
+    preferred_language: str = "auto",
+) -> tuple[object, str]:
+    response = client.post(
+        "/api/auth/register",
+        json={
+            "fullName": full_name,
+            "email": email,
+            "password": "safe-password-123",
+            "preferredLanguage": preferred_language,
+        },
+    )
+    return response, response.json().get("accessToken", "")
+
+
 def test_production_settings_reject_placeholder_credentials():
     weak = Settings(
         app_env="production",
-        jwt_secret_key="dev-only-change-before-production",
+        jwt_secret_key="short-secret",
         database_url="mysql+pymysql://root:password@localhost:3306/college_chatbot",
         allowed_origins="https://example.com",
     )
@@ -50,7 +67,7 @@ def test_production_settings_reject_placeholder_credentials():
 
     weak_database = Settings(
         app_env="production",
-        jwt_secret_key="x" * 32,
+        jwt_secret_key="s" * 32,
         database_url="mysql+pymysql://root:password@localhost:3306/college_chatbot",
         allowed_origins="https://example.com",
     )
@@ -75,8 +92,8 @@ def test_no_admin_routes_or_admin_schemas_exist():
     assert not any("admin" in path.lower() for path in route_paths)
 
 
-def test_security_rejects_tampered_jwt_and_oversized_input():
-    res = client.get("/api/auth/me", headers={"Authorization": "Bearer invalid.jwt.token"})
+def test_security_rejects_invalid_auth_token_and_oversized_input():
+    res = client.get("/api/auth/me", headers={"Authorization": "Bearer not.a.valid.jwt"})
     assert res.status_code == 401
 
     oversized = client.post(
@@ -109,7 +126,6 @@ def test_end_to_end_rag_search_multilingual_persistence_flow(tmp_path: Path):
         openai_api_key="",
         embedding_provider="local",
         tavily_api_key="tvly-test-key",
-        jwt_secret_key="test-secret-for-integration-32-bytes-minimum",
     )
 
     from rag import RAGService
@@ -118,17 +134,8 @@ def test_end_to_end_rag_search_multilingual_persistence_flow(tmp_path: Path):
     app.dependency_overrides[get_settings] = lambda: custom_settings
 
     # Register user
-    reg = client.post(
-        "/api/auth/register",
-        json={
-            "fullName": "Kiran Rao",
-            "email": "kiran@college.edu",
-            "password": "SecurePassword123",
-            "preferredLanguage": "kn",
-        },
-    )
+    reg, token = create_local_user("Kiran Rao", "kiran@college.edu", "kn")
     assert reg.status_code == 201
-    token = reg.json()["accessToken"]
     headers = {"Authorization": f"Bearer {token}"}
 
     fake_tavily_results = [
@@ -179,21 +186,11 @@ def test_desktop_source_is_persisted_only_for_registered_user():
         gemini_api_key="",
         openai_api_key="",
         tavily_api_key="",
-        jwt_secret_key="test-secret-for-integration-32-bytes-minimum",
     )
     app.dependency_overrides[get_settings] = lambda: custom_settings
 
-    reg = client.post(
-        "/api/auth/register",
-        json={
-            "fullName": "Desktop User",
-            "email": "desktop@college.edu",
-            "password": "SecurePassword123",
-            "preferredLanguage": "en",
-        },
-    )
+    reg, token = create_local_user("Desktop User", "desktop@college.edu", "en")
     assert reg.status_code == 201
-    token = reg.json()["accessToken"]
     headers = {"Authorization": f"Bearer {token}"}
 
     with patch("chatbot.generate_with_failover", AsyncMock(return_value=("Desktop response", "groq"))):
@@ -218,32 +215,15 @@ def test_two_users_cannot_access_each_other_conversations():
         gemini_api_key="",
         openai_api_key="",
         tavily_api_key="",
-        jwt_secret_key="test-secret-for-integration-32-bytes-minimum",
     )
     app.dependency_overrides[get_settings] = lambda: custom_settings
 
-    first = client.post(
-        "/api/auth/register",
-        json={
-            "fullName": "First User",
-            "email": "first@college.edu",
-            "password": "SecurePassword123",
-            "preferredLanguage": "en",
-        },
-    )
-    second = client.post(
-        "/api/auth/register",
-        json={
-            "fullName": "Second User",
-            "email": "second@college.edu",
-            "password": "SecurePassword123",
-            "preferredLanguage": "en",
-        },
-    )
+    first, first_token = create_local_user("First User", "first@college.edu", "en")
+    second, second_token = create_local_user("Second User", "second@college.edu", "en")
     assert first.status_code == 201
     assert second.status_code == 201
-    first_headers = {"Authorization": f"Bearer {first.json()['accessToken']}"}
-    second_headers = {"Authorization": f"Bearer {second.json()['accessToken']}"}
+    first_headers = {"Authorization": f"Bearer {first_token}"}
+    second_headers = {"Authorization": f"Bearer {second_token}"}
 
     with patch("chatbot.generate_with_failover", AsyncMock(return_value=("Private response", "groq"))):
         chat = client.post(
@@ -269,7 +249,6 @@ def test_guest_chat_does_not_create_saved_conversation():
         gemini_api_key="",
         openai_api_key="",
         tavily_api_key="",
-        jwt_secret_key="test-secret-for-integration-32-bytes-minimum",
     )
     app.dependency_overrides[get_settings] = lambda: custom_settings
     with patch("chatbot.generate_with_failover", AsyncMock(return_value=("Guest response", "groq"))):
@@ -289,21 +268,12 @@ def test_duplicate_chat_request_id_returns_existing_pair_without_duplicates():
         gemini_api_key="",
         openai_api_key="",
         tavily_api_key="",
-        jwt_secret_key="test-secret-for-integration-32-bytes-minimum",
     )
     app.dependency_overrides[get_settings] = lambda: custom_settings
 
-    reg = client.post(
-        "/api/auth/register",
-        json={
-            "fullName": "Retry User",
-            "email": "retry@college.edu",
-            "password": "SecurePassword123",
-            "preferredLanguage": "en",
-        },
-    )
+    reg, token = create_local_user("Retry User", "retry@college.edu", "en")
     assert reg.status_code == 201
-    headers = {"Authorization": f"Bearer {reg.json()['accessToken']}"}
+    headers = {"Authorization": f"Bearer {token}"}
 
     payload = {
         "message": "What is MCA?",

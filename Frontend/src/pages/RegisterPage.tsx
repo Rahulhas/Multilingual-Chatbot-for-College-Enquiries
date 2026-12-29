@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { ArrowLeft, Eye, EyeOff, GraduationCap, Loader2, UserPlus } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { DashboardLayout } from '../components/DashboardLayout';
 import { LanguageCode } from '../types';
 import { LANGUAGE_OPTIONS } from '../utils/i18n';
 
@@ -39,42 +40,37 @@ export const RegisterPage: React.FC = () => {
   };
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center bg-midnight-900 px-4 py-10">
-      <div className="pointer-events-none fixed inset-0 overflow-hidden">
-        <div className="absolute left-1/4 top-1/4 h-80 w-80 rounded-full bg-indigo-600/20 blur-3xl" />
-        <div className="absolute right-1/4 bottom-1/4 h-72 w-72 rounded-full bg-cyan-500/15 blur-3xl" />
-      </div>
-
-      <motion.div
-        initial={{ opacity: 0, y: 16 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="relative z-10 w-full max-w-md rounded-3xl glass-panel p-6 sm:p-8 shadow-glow"
-      >
-        <Link
-          to="/"
-          className="mb-6 inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-cyan-300 transition"
+    <DashboardLayout showWebSearchStatus={false}>
+      <div className="flex min-h-full w-full items-center justify-center px-4 py-8">
+        <motion.div
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="w-full max-w-md rounded-3xl glass-panel p-6 shadow-glow sm:p-8"
         >
-          <ArrowLeft className="h-3.5 w-3.5" />
-          Continue as Guest
-        </Link>
+          <Link
+            to="/"
+            className="mb-6 inline-flex items-center gap-1.5 text-xs text-slate-400 transition hover:text-cyan-300"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Back to Chat
+          </Link>
 
-        <div className="mb-6 flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-2xl cosmic-gradient shadow-glow">
-            <GraduationCap className="h-6 w-6 text-white" />
+          <div className="mb-6 flex items-center gap-3">
+            <div className="flex h-11 w-11 items-center justify-center rounded-2xl cosmic-gradient shadow-glow">
+              <GraduationCap className="h-6 w-6 text-white" />
+            </div>
+            <div>
+              <h1 className="text-xl font-bold text-white">Create Account</h1>
+              <p className="text-xs text-slate-400">Save your multilingual college enquiries</p>
+            </div>
           </div>
-          <div>
-            <h1 className="text-xl font-bold text-white">Create Account</h1>
-            <p className="text-xs text-slate-400">Save your multilingual college enquiries</p>
-          </div>
-        </div>
 
-        {error && (
-          <div className="mb-4 rounded-xl border border-rose-500/40 bg-rose-950/40 px-3.5 py-2.5 text-xs text-rose-200">
-            {error}
-          </div>
-        )}
-
-        <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
+          {error && (
+            <div className="mb-4 rounded-xl border border-rose-500/40 bg-rose-950/40 px-3.5 py-2.5 text-xs text-rose-200">
+              {error}
+            </div>
+          )}
+          <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
           <div>
             <label className="mb-1.5 block text-xs font-medium text-slate-300">Full Name</label>
             <input
@@ -138,23 +134,28 @@ export const RegisterPage: React.FC = () => {
             </select>
           </div>
 
-          <button
-            type="submit"
-            disabled={submitting}
-            className="flex w-full items-center justify-center gap-2 rounded-xl cosmic-gradient py-2.5 text-sm font-semibold text-white shadow-glow transition hover:brightness-110 disabled:opacity-60"
-          >
-            {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserPlus className="h-4 w-4" />}
-            Create Account
-          </button>
-        </form>
+            <button
+              type="submit"
+              disabled={submitting}
+              className="flex w-full items-center justify-center gap-2 rounded-xl cosmic-gradient py-2.5 text-sm font-semibold text-white shadow-glow transition hover:brightness-110 disabled:opacity-60"
+            >
+              {submitting ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <UserPlus className="h-4 w-4" />
+              )}
+              Create Account
+            </button>
+          </form>
 
-        <p className="mt-6 text-center text-xs text-slate-400">
-          Already registered?{' '}
-          <Link to="/login" className="font-semibold text-cyan-300 hover:text-cyan-200">
-            Sign in
-          </Link>
-        </p>
-      </motion.div>
-    </div>
+          <p className="mt-6 text-center text-xs text-slate-400">
+            Already registered?{' '}
+            <Link to="/login" className="font-semibold text-cyan-300 hover:text-cyan-200">
+              Sign in
+            </Link>
+          </p>
+        </motion.div>
+      </div>
+    </DashboardLayout>
   );
 };

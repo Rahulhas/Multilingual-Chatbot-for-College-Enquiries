@@ -2,6 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import {
   BookOpen,
+  Settings as SettingsIcon,
   GraduationCap,
   LogIn,
   LogOut,
@@ -13,13 +14,11 @@ import {
   UserPlus,
   X,
 } from 'lucide-react';
-import { ConversationSummary, LanguageCode, ResolvedLanguage, UserProfile } from '../types';
+import { ConversationSummary, ResolvedLanguage, UserProfile } from '../types';
 import { UI_COPY } from '../utils/i18n';
-import { LanguageSelector } from './LanguageSelector';
 
 interface SidebarProps {
   user: UserProfile | null;
-  preferredLanguage: LanguageCode;
   uiLanguage: ResolvedLanguage;
   conversations: ConversationSummary[];
   activeConversationId: string | null;
@@ -27,7 +26,6 @@ interface SidebarProps {
   isOpenMobile: boolean;
   onToggleCollapsed: () => void;
   onCloseMobile: () => void;
-  onChangeLanguage: (lang: LanguageCode) => void;
   onNewChat: () => void;
   onSelectConversation: (id: string) => void;
   onDeleteConversation: (id: string) => void;
@@ -36,7 +34,6 @@ interface SidebarProps {
 
 export const Sidebar: React.FC<SidebarProps> = ({
   user,
-  preferredLanguage,
   uiLanguage,
   conversations,
   activeConversationId,
@@ -44,7 +41,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
   isOpenMobile,
   onToggleCollapsed,
   onCloseMobile,
-  onChangeLanguage,
   onNewChat,
   onSelectConversation,
   onDeleteConversation,
@@ -86,13 +82,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <Plus className="h-4 w-4 text-violet-200" />
         New Conversation
       </button>
-
-      <div className="mb-7">
-        <p className="mb-2 px-1 text-[10px] font-medium uppercase tracking-[0.16em] text-slate-500">
-          Preferences
-        </p>
-        <LanguageSelector value={preferredLanguage} onChange={onChangeLanguage} compact />
-      </div>
 
       <div className="flex-1 overflow-y-auto pr-1">
         {user ? (
@@ -155,6 +144,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {user ? (
           <div className="space-y-2">
             <Link
+              to="/settings"
+              onClick={onCloseMobile}
+              className="flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-slate-300 hover:bg-white/5 transition"
+            >
+              <div className="flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-white/[0.07] text-slate-200">
+                <SettingsIcon className="h-4 w-4" />
+              </div>
+              <span className="text-xs font-medium">Settings</span>
+            </Link>
+
+            <Link
               to="/profile"
               onClick={onCloseMobile}
               className="flex items-center gap-2.5 rounded-xl px-2.5 py-2 hover:bg-white/5 transition"
@@ -178,23 +178,36 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-2 gap-2">
+          <div className="space-y-2">
             <Link
-              to="/login"
+              to="/settings"
               onClick={onCloseMobile}
-              className="flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-white/[0.08] bg-white/[0.03] px-2.5 py-2 text-xs font-medium text-slate-300 transition hover:bg-white/[0.07]"
+              className="flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-slate-300 hover:bg-white/5 transition"
             >
-              <LogIn className="h-3.5 w-3.5" />
-              Sign In
+              <div className="flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-white/[0.07] text-slate-200">
+                <SettingsIcon className="h-4 w-4" />
+              </div>
+              <span className="text-xs font-medium">Settings</span>
             </Link>
-            <Link
-              to="/register"
-              onClick={onCloseMobile}
-              className="flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-violet-300/20 bg-violet-400/10 px-2.5 py-2 text-xs font-medium text-violet-100 transition hover:bg-violet-400/15"
-            >
-              <UserPlus className="h-3.5 w-3.5" />
-              Register
-            </Link>
+
+            <div className="grid grid-cols-2 gap-2">
+              <Link
+                to="/login"
+                onClick={onCloseMobile}
+                className="flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-white/[0.08] bg-white/[0.03] px-2.5 py-2 text-xs font-medium text-slate-300 transition hover:bg-white/[0.07]"
+              >
+                <LogIn className="h-3.5 w-3.5" />
+                Sign In
+              </Link>
+              <Link
+                to="/register"
+                onClick={onCloseMobile}
+                className="flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-violet-300/20 bg-violet-400/10 px-2.5 py-2 text-xs font-medium text-violet-100 transition hover:bg-violet-400/15"
+              >
+                <UserPlus className="h-3.5 w-3.5" />
+                Register
+              </Link>
+            </div>
           </div>
         )}
       </div>
@@ -230,13 +243,21 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <button
               type="button"
               onClick={onToggleCollapsed}
-              title="Show conversations and preferences"
+              title="Show conversations"
               aria-label="Expand sidebar"
               className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-400 transition hover:bg-white/[0.07] hover:text-white"
             >
               <PanelLeftOpen className="h-5 w-5" />
             </button>
-            <div className="mt-auto">
+            <div className="mt-auto flex flex-col items-center gap-2">
+              <Link
+                to="/settings"
+                title="Settings"
+                aria-label="Settings"
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-white/[0.07] text-slate-300 transition hover:bg-white/10 hover:text-white"
+              >
+                <SettingsIcon className="h-4 w-4" />
+              </Link>
               {user ? (
                 <Link
                   to="/profile"

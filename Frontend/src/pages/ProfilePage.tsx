@@ -2,18 +2,13 @@ import React, { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { ArrowLeft, CheckCircle2, Loader2, LogOut, Save, User as UserIcon } from 'lucide-react';
-import { LanguageSelector } from '../components/LanguageSelector';
 import { useAuth } from '../context/AuthContext';
-import { useLanguage } from '../context/LanguageContext';
-import { LanguageCode } from '../types';
 
 export const ProfilePage: React.FC = () => {
   const navigate = useNavigate();
   const { user, isLoading, updateProfile, logout } = useAuth();
-  const { setPreferredLanguage } = useLanguage();
 
   const [fullName, setFullName] = useState('');
-  const [language, setLanguage] = useState<LanguageCode>('auto');
   const [saving, setSaving] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -21,7 +16,6 @@ export const ProfilePage: React.FC = () => {
   useEffect(() => {
     if (user) {
       setFullName(user.fullName);
-      setLanguage(user.preferredLanguage);
     }
   }, [user]);
 
@@ -43,13 +37,22 @@ export const ProfilePage: React.FC = () => {
     setStatusMessage(null);
     setError(null);
     try {
-      await updateProfile({ fullName: fullName.trim(), preferredLanguage: language });
-      setPreferredLanguage(language);
-      setStatusMessage('Profile preferences updated successfully.');
+      await updateProfile({ fullName: fullName.trim() });
+      setStatusMessage('Profile updated successfully.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not update profile.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    setError(null);
+    try {
+      await logout();
+      navigate('/');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not sign out.');
     }
   };
 
@@ -76,10 +79,7 @@ export const ProfilePage: React.FC = () => {
 
           <button
             type="button"
-            onClick={() => {
-              logout();
-              navigate('/');
-            }}
+            onClick={() => void handleLogout()}
             className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-slate-300 hover:bg-white/10 hover:text-white transition"
           >
             <LogOut className="h-3.5 w-3.5" />
@@ -122,20 +122,13 @@ export const ProfilePage: React.FC = () => {
             />
           </div>
 
-          <div>
-            <label className="mb-2 block text-xs font-medium text-slate-300">
-              Default Preferred Language
-            </label>
-            <LanguageSelector value={language} onChange={setLanguage} compact />
-          </div>
-
           <button
             type="submit"
             disabled={saving}
             className="flex w-full items-center justify-center gap-2 rounded-xl cosmic-gradient py-2.5 text-sm font-semibold text-white shadow-glow transition hover:brightness-110 disabled:opacity-60"
           >
             {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-            Save Preferences
+            Save Profile
           </button>
         </form>
       </motion.div>

@@ -1,5 +1,4 @@
 import {
-  AuthResponse,
   BackendHealth,
   ChatRequestPayload,
   ChatResponsePayload,
@@ -8,6 +7,7 @@ import {
   LanguageCode,
   ResolvedLanguage,
   UserProfile,
+  VoiceSettings,
 } from '../types';
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api';
@@ -83,23 +83,29 @@ export const healthApi = {
   },
 };
 
-export const authApi = {
-  async login(email: string, password: string): Promise<AuthResponse> {
-    return apiFetch<AuthResponse>('/auth/login', {
-      method: 'POST',
-      body: JSON.stringify({ email, password }),
-    });
-  },
+export interface AuthSession {
+  accessToken: string;
+  refreshToken?: string;
+  user: UserProfile;
+}
 
+export const authApi = {
   async register(
     fullName: string,
     email: string,
     password: string,
     preferredLanguage: LanguageCode
-  ): Promise<AuthResponse> {
-    return apiFetch<AuthResponse>('/auth/register', {
+  ): Promise<AuthSession> {
+    return apiFetch<AuthSession>('/auth/register', {
       method: 'POST',
       body: JSON.stringify({ fullName, email, password, preferredLanguage }),
+    });
+  },
+
+  async login(email: string, password: string): Promise<AuthSession> {
+    return apiFetch<AuthSession>('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
     });
   },
 
@@ -129,7 +135,11 @@ export const voiceApi = {
     });
   },
 
-  async synthesizeSpeech(text: string, language: ResolvedLanguage): Promise<Blob> {
+  async synthesizeSpeech(
+    text: string,
+    language: ResolvedLanguage,
+    voiceSettings: VoiceSettings
+  ): Promise<Blob> {
     const token = getStoredToken();
     const headers = new Headers({ 'Content-Type': 'application/json' });
     if (token) headers.set('Authorization', `Bearer ${token}`);
@@ -137,7 +147,14 @@ export const voiceApi = {
     const response = await fetch(`${API_BASE}/voice/tts`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ text, language }),
+      body: JSON.stringify({
+        text,
+        language,
+        gender: voiceSettings.gender,
+        style: voiceSettings.style,
+        speed: voiceSettings.speed,
+        pitch: voiceSettings.pitch,
+      }),
     });
 
     if (!response.ok) {

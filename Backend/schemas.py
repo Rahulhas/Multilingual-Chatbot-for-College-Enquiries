@@ -4,6 +4,8 @@ from pydantic import BaseModel, EmailStr, Field
 
 LanguageCode = Literal["auto", "en", "hi", "kn"]
 ResolvedLanguage = Literal["en", "hi", "kn"]
+VoiceGender = Literal["female", "male"]
+SpeechStyle = Literal["natural", "friendly", "professional", "calm", "energetic"]
 SourceCategory = Literal["college_doc", "official_web", "web", "social"]
 QuestionCategory = Literal["general", "college_specific", "follow_up", "comparison", "current"]
 
@@ -73,6 +75,10 @@ class UserLoginRequest(BaseModel):
     password: str = Field(..., min_length=1, max_length=128)
 
 
+class UserRefreshRequest(BaseModel):
+    refreshToken: str = Field(..., min_length=1)
+
+
 class UserProfileUpdateRequest(BaseModel):
     fullName: Optional[str] = Field(default=None, min_length=2, max_length=100)
     preferredLanguage: Optional[LanguageCode] = None
@@ -91,9 +97,19 @@ class AuthResponse(BaseModel):
     user: UserProfileSchema
 
 
+class DesktopAuthResponse(BaseModel):
+    accessToken: str
+    refreshToken: str
+    user: UserProfileSchema
+
+
 class TTSRequest(BaseModel):
     text: str = Field(..., min_length=1, max_length=4000)
     language: ResolvedLanguage = "en"
+    gender: VoiceGender = "female"
+    style: SpeechStyle = "natural"
+    speed: float = Field(default=1.0, ge=0.25, le=4.0)
+    pitch: float = Field(default=1.0, ge=0.5, le=2.0)
 
 
 class HealthResponse(BaseModel):

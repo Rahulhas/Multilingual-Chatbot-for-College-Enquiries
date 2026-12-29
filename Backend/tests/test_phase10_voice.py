@@ -52,6 +52,7 @@ async def test_auto_transcription_accepts_supported_mixed_language():
                 ("ಕಾಲೇಜು fees ಎಷ್ಟು?", "English"),
                 ("fees kitni hai?", "English"),
                 ("college fee eshtu?", "English"),
+                ("Mca admission padeyalu process yenide", "English"),
             ]
         ),
     ):
@@ -60,10 +61,17 @@ async def test_auto_transcription_accepts_supported_mixed_language():
         romanized_kannada_text, romanized_kannada_lang = await svc.transcribe(
             b"x" * 200, "clip.webm", "auto"
         )
+        admission_kannada_text, admission_kannada_lang = await svc.transcribe(
+            b"x" * 200, "clip.webm", "auto"
+        )
 
     assert (kannada_text, kannada_lang) == ("ಕಾಲೇಜು fees ಎಷ್ಟು?", "kn")
     assert (hindi_text, hindi_lang) == ("fees kitni hai?", "hi")
     assert (romanized_kannada_text, romanized_kannada_lang) == ("college fee eshtu?", "kn")
+    assert (admission_kannada_text, admission_kannada_lang) == (
+        "Mca admission padeyalu process yenide",
+        "kn",
+    )
 
 
 @pytest.mark.anyio
@@ -131,6 +139,31 @@ async def test_openai_tts_and_missing_key_fallback_error():
         audio = await svc.synthesize("Welcome to CampusAI", "en")
 
     assert audio == b"ID3-MP3-BYTES"
+    mock_create.assert_awaited_once_with(
+        model="gpt-4o-mini-tts",
+        voice="nova",
+        input="Welcome to CampusAI",
+        speed=1.0,
+        instructions="Speak naturally and clearly. Use a natural voice pitch.",
+    )
+
+
+@pytest.mark.anyio
+async def test_tts_uses_selected_voice_style_speed_and_pitch():
+    svc = VoiceService(Settings(openai_api_key="sk-test"))
+    mock_create = AsyncMock(return_value=SimpleNamespace(content=b"ID3-MP3-BYTES"))
+    mock_client = SimpleNamespace(audio=SimpleNamespace(speech=SimpleNamespace(create=mock_create)))
+
+    with patch("openai.AsyncOpenAI", return_value=mock_client):
+        await svc.synthesize("Welcome to CampusAI", "en", "male", "calm", 1.2, 0.8)
+
+    mock_create.assert_awaited_once_with(
+        model="gpt-4o-mini-tts",
+        voice="onyx",
+        input="Welcome to CampusAI",
+        speed=1.2,
+        instructions="Speak in a calm, reassuring tone. Use a lower-pitched voice.",
+    )
 
 
 def test_voice_api_endpoints_integration():
@@ -158,10 +191,21 @@ def test_voice_api_endpoints_integration():
     assert unsupported_res.status_code == 503
     assert unsupported_res.json()["detail"] == unsupported_message
 
-    with patch.object(VoiceService, "synthesize", AsyncMock(return_value=b"MP3DATA")):
+    synthesize_mock = AsyncMock(return_value=b"MP3DATA")
+    with patch.object(VoiceService, "synthesize", synthesize_mock):
         tts_res = client.post(
             "/api/voice/tts",
-            json={"text": "Admissions are open", "language": "en"},
+            json={
+                "text": "Admissions are open",
+                "language": "en",
+                "gender": "male",
+                "style": "friendly",
+                "speed": 1.2,
+                "pitch": 0.8,
+            },
         )
     assert tts_res.status_code == 200
     assert tts_res.content == b"MP3DATA"
+    synthesize_mock.assert_awaited_once_with(
+        "Admissions are open", "en", "male", "friendly", 1.2, 0.8
+    )

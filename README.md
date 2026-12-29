@@ -18,32 +18,6 @@ A 24/7 AI-powered college enquiry assistant supporting **English**, **Hindi (ह
 
 ---
 
-## Folder Structure
-```text
-d:\Projects\Chatbot\
-├── Backend/                 # FastAPI REST API, AI providers, Tavily search, ChromaDB RAG, Voice
-│   ├── app.py               # FastAPI app & routes
-│   ├── chatbot.py           # Hybrid RAG + search + AI orchestrator
-│   ├── ai_service.py        # Groq, OpenAI, Gemini adapters + failover
-│   ├── web_search.py        # Tavily search + official domain ranking
-│   ├── rag.py               # ChromaDB embeddings & retrieval + CLI ingestion
-│   ├── document_processor.py# PDF & DOCX text extraction & chunking
-│   ├── language.py          # EN/HI/KN + Hinglish/Kanglish detection & query translation
-│   ├── voice.py             # Whisper STT & OpenAI TTS
-│   ├── database.py          # MySQL 8.0 SQLAlchemy models
-│   ├── auth.py              # bcrypt hashing & JWT authentication
-│   ├── config.py            # Pydantic environment settings
-│   ├── documents/           # Put college PDF & DOCX files here
-│   └── tests/               # Pytest suites across Phases 4–13
-├── Frontend/                # React + TypeScript + Vite + Tailwind + Framer Motion UI
-├── Desktop-Assistant/       # Standalone Python openWakeWord voice assistant
-├── Database/schema.sql      # MySQL 8.0 schema (users, conversations, messages)
-├── Documentation/           # Architecture & API documentation
-└── start_servers.bat        # Single launcher (Backend + Frontend + Browser + Desktop Assistant + Stop/Restart menu)
-```
-
----
-
 ## Prerequisites
 - **Python 3.10+** (verified on Python 3.14.4)
 - **Node.js 18+** (verified on Node v25.9.0)
@@ -60,26 +34,9 @@ SOURCE D:/Projects/Chatbot/Database/schema.sql;
 ```
 *(Tables are also auto-created on backend startup once `DATABASE_URL` in `Backend/.env` has valid MySQL credentials.)*
 
-### 2. Configure `Backend/.env`
-Copy or edit `Backend/.env` (never commit `.env` or hardcode API keys):
-```env
-DATABASE_URL=mysql+pymysql://root:YOUR_MYSQL_PASSWORD@localhost:3306/college_chatbot
-JWT_SECRET_KEY=replace-with-a-long-random-secret
+### 2. Configure Local Authentication
+Registration and login use the backend's MySQL user table. Passwords are stored as bcrypt hashes, and the backend issues signed JWT access and refresh tokens. No Firebase project or Google sign-in configuration is required.
 
-AI_PROVIDER=groq
-GROQ_API_KEY=your_groq_api_key
-GEMINI_API_KEY=your_gemini_api_key
-OPENAI_API_KEY=your_openai_api_key
-
-EMBEDDING_PROVIDER=gemini
-TAVILY_API_KEY=your_tavily_api_key
-
-# Optional: Fill in to prioritize a specific college's domain & official social handles
-COLLEGE_NAME=
-COLLEGE_OFFICIAL_DOMAIN=
-COLLEGE_SOCIAL_HANDLES=
-```
-Live web fallback requires a valid `TAVILY_API_KEY`. Without it, the assistant uses relevant indexed documents only and states when online verification is unavailable rather than guessing.
 
 ### 3. Install Dependencies (if setting up on a fresh machine)
 ```powershell
@@ -131,36 +88,7 @@ npm.cmd run build
 
 ---
 
-## Core API Endpoints
-| Method | Endpoint | Access | Purpose |
-|---|---|---|---|
-| `GET` | `/api/health` | Public | Health & readiness status |
-| `POST` | `/api/chat` | Guest & User | Hybrid RAG + Tavily Search + Multilingual AI reply |
-| `POST` | `/api/auth/register` | Public | Create registered user account |
-| `POST` | `/api/auth/login` | Public | Authenticate & receive JWT token |
-| `GET` / `PATCH` | `/api/auth/me`, `/api/auth/profile` | Registered User | View or update profile & default language |
-| `GET` / `DELETE` | `/api/conversations`, `/api/conversations/{id}` | Registered User | List, load, or delete own saved chats |
-| `POST` | `/api/voice/transcribe` | Public | Whisper speech-to-text |
-| `POST` | `/api/voice/tts` | Public | Text-to-speech MP3 audio |
-
----
-
 ## Production Deployment Notes
-1. Set `APP_ENV=production`, a strong `JWT_SECRET_KEY`, and exact frontend origin(s) in `ALLOWED_ORIGINS`.
+1. Set `APP_ENV=production`, a unique `JWT_SECRET_KEY` of at least 32 characters, and exact frontend origin(s) in `ALLOWED_ORIGINS`.
 2. Build the frontend (`cd Frontend && npm.cmd run build`) and serve `Frontend/dist/` behind Nginx/Caddy or a static host, proxying `/api` to `uvicorn app:app --host 0.0.0.0 --port 8000 --workers 2` behind HTTPS (required for browser microphone permissions on non-localhost domains).
 3. Back up MySQL (`college_chatbot`) and `Backend/documents/` regularly.
-
-## Phase Documentation
-
-- [Phase 1 assessment](Documentation/PHASE1_IMPLEMENTATION_ASSESSMENT.md)
-- [Phase 2 architecture](Documentation/PHASE2_DESKTOP_ARCHITECTURE.md)
-- [Phase 3 Hey Arc training](Documentation/PHASE3_HEY_ARC_TRAINING.md)
-- [Phase 4 wake-word audio](Documentation/PHASE4_WAKE_WORD_AUDIO.md)
-- [Phase 5 desktop experience](Documentation/PHASE5_DESKTOP_EXPERIENCE.md)
-- [Phase 6 browser voice](Documentation/PHASE6_BROWSER_VOICE_INTEGRATION.md)
-- [Phase 7 Backend integration](Documentation/PHASE7_BACKEND_INTELLIGENCE_INTEGRATION.md)
-- [Phase 8 research and history](Documentation/PHASE8_ONLINE_RESEARCH_HISTORY.md)
-- [Phase 9 settings](Documentation/PHASE9_SETTINGS_CONFIGURATION_UX.md)
-- [Phase 10 testing](Documentation/PHASE10_TESTING_QA.md)
-- [Phase 11 final deliverables](Documentation/PHASE11_FINAL_DELIVERABLES.md)
-- [Phase 12 production security and deployment](Documentation/PHASE12_PRODUCTION_SECURITY_DEPLOYMENT.md)

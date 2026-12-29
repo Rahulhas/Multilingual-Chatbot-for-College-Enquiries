@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 from typing import Optional
 
@@ -9,7 +10,7 @@ class AuthenticationError(Exception):
 
 
 class DesktopAuthenticationService:
-    """Uses the existing CampusAI JWT authentication APIs."""
+    """Uses the backend's local email/password authentication and JWT sessions."""
 
     def __init__(self, base_url: str, token_path: Optional[Path] = None) -> None:
         self.base_url = base_url.rstrip("/")
@@ -17,21 +18,22 @@ class DesktopAuthenticationService:
             Path(__file__).resolve().parent.parent / "data" / "desktop_auth.json"
         )
         self.access_token: Optional[str] = None
+        self.refresh_token: Optional[str] = None
         self.user: Optional[dict] = None
 
     def load_existing_session(self) -> Optional[dict]:
         if not self.token_path.exists():
             return None
         try:
-            import json
-
-            token = json.loads(self.token_path.read_text(encoding="utf-8")).get("accessToken")
-            if not token:
+            data = json.loads(self.token_path.read_text(encoding="utf-8"))
+            self.access_token = data.get("accessToken")
+            self.refresh_token = data.get("refreshToken")
+            if not self.access_token:
                 return None
-            self.access_token = token
             return self.validate_session()
-        except Exception:
+        except (OSError, TypeError, ValueError):
             self.access_token = None
+            self.refresh_token = None
             return None
 
     def validate_session(self) -> Optional[dict]:
@@ -43,14 +45,42 @@ class DesktopAuthenticationService:
                 headers={"Authorization": f"Bearer {self.access_token}"},
                 timeout=10,
             )
-            if response.status_code != 200:
-                if response.status_code in (401, 403):
-                    self.logout()
-                return None
-            self.user = response.json()
-            return self.user
         except requests.RequestException:
             return None
+
+        if response.status_code in (401, 403):
+            refreshed = self._refresh_session()
+            if refreshed is None:
+                return None
+            if refreshed:
+                return self.validate_session()
+            self.logout()
+            return None
+        if response.status_code != 200:
+            return None
+
+        self.user = response.json()
+        return self.user
+
+    def _refresh_session(self) -> Optional[bool]:
+        if not self.refresh_token:
+            return False
+        try:
+            response = requests.post(
+                f"{self.base_url}/auth/refresh",
+                json={"refreshToken": self.refresh_token},
+                timeout=10,
+            )
+        except requests.RequestException:
+            return None
+        if response.status_code != 200:
+            return False
+
+        data = response.json()
+        self.access_token = data["accessToken"]
+        self.refresh_token = data["refreshToken"]
+        self._save_session()
+        return True
 
     def login(self, email: str, password: str) -> dict:
         response = requests.post(
@@ -63,22 +93,31 @@ class DesktopAuthenticationService:
             raise AuthenticationError(detail)
         data = response.json()
         self.access_token = data["accessToken"]
+        self.refresh_token = data["refreshToken"]
         self.user = data["user"]
-        self.token_path.parent.mkdir(parents=True, exist_ok=True)
-        import json
+        self._save_session()
+        return self.user
 
+    def _save_session(self) -> None:
+        self.token_path.parent.mkdir(parents=True, exist_ok=True)
         self.token_path.write_text(
-            json.dumps({"accessToken": self.access_token}, indent=2),
+            json.dumps(
+                {
+                    "accessToken": self.access_token,
+                    "refreshToken": self.refresh_token,
+                },
+                indent=2,
+            ),
             encoding="utf-8",
         )
         try:
             self.token_path.chmod(0o600)
         except (AttributeError, OSError):
             pass
-        return self.user
 
     def logout(self) -> None:
         self.access_token = None
+        self.refresh_token = None
         self.user = None
         if self.token_path.exists():
             self.token_path.unlink()

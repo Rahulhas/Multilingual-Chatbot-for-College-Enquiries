@@ -6,9 +6,12 @@ from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Upload
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 from auth import (
     create_access_token,
+    create_refresh_token,
+    decode_refresh_token,
     get_current_user,
     get_optional_user,
     hash_password,
@@ -19,19 +22,21 @@ from config import Settings, get_settings
 from database import Conversation, User, check_db_connection, get_db, init_db
 from rag import RAGService
 from schemas import (
-    AuthResponse,
     ChatMessageSchema,
     ChatRequest,
     ChatResponse,
     ConversationDetailSchema,
     ConversationSummarySchema,
+    AuthResponse,
+    DesktopAuthResponse,
     HealthResponse,
     LanguageCode,
     SourceCitation,
     TTSRequest,
-    UserLoginRequest,
     UserProfileSchema,
     UserProfileUpdateRequest,
+    UserLoginRequest,
+    UserRefreshRequest,
     UserRegisterRequest,
 )
 from voice import VoiceService, VoiceServiceError
@@ -228,14 +233,13 @@ async def register_user(
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> AuthResponse:
-    normalized_email = payload.email.strip().lower()
+    normalized_email = str(payload.email).strip().lower()
     existing = db.scalar(select(User).where(User.email == normalized_email))
     if existing:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="An account with this email already exists.",
         )
-
     user = User(
         full_name=payload.fullName.strip(),
         email=normalized_email,
@@ -243,29 +247,63 @@ async def register_user(
         preferred_language=payload.preferredLanguage,
     )
     db.add(user)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An account with this email already exists.",
+        ) from exc
+    except OperationalError as exc:
+        db.rollback()
+        logger.exception("Could not store a new account.")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Account storage is unavailable. Check the database connection.",
+        ) from exc
     db.refresh(user)
-
-    token = create_access_token(user.id, settings)
-    return AuthResponse(accessToken=token, user=_to_user_profile(user))
+    return AuthResponse(accessToken=create_access_token(user.id, settings), user=_to_user_profile(user))
 
 
-@app.post("/api/auth/login", response_model=AuthResponse, tags=["Auth"])
+@app.post("/api/auth/login", response_model=DesktopAuthResponse, tags=["Auth"])
 async def login_user(
     payload: UserLoginRequest,
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
-) -> AuthResponse:
-    normalized_email = payload.email.strip().lower()
+) -> DesktopAuthResponse:
+    normalized_email = str(payload.email).strip().lower()
     user = db.scalar(select(User).where(User.email == normalized_email))
-    if not user or not verify_password(payload.password, user.password_hash):
+    if not user or not user.password_hash or not verify_password(payload.password, user.password_hash):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password.",
         )
+    return DesktopAuthResponse(
+        accessToken=create_access_token(user.id, settings),
+        refreshToken=create_refresh_token(user.id, settings),
+        user=_to_user_profile(user),
+    )
 
-    token = create_access_token(user.id, settings)
-    return AuthResponse(accessToken=token, user=_to_user_profile(user))
+
+@app.post("/api/auth/refresh", response_model=DesktopAuthResponse, tags=["Auth"])
+async def refresh_local_session(
+    payload: UserRefreshRequest,
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> DesktopAuthResponse:
+    user_id = decode_refresh_token(payload.refreshToken, settings)
+    user = db.get(User, user_id)
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="User account not found.",
+        )
+    return DesktopAuthResponse(
+        accessToken=create_access_token(user.id, settings),
+        refreshToken=create_refresh_token(user.id, settings),
+        user=_to_user_profile(user),
+    )
 
 
 @app.get("/api/auth/me", response_model=UserProfileSchema, tags=["Auth"])
@@ -397,7 +435,14 @@ async def synthesize_voice(
     voice_service: VoiceService = Depends(get_voice_service),
 ) -> Response:
     try:
-        audio_bytes = await voice_service.synthesize(payload.text, payload.language)
+        audio_bytes = await voice_service.synthesize(
+            payload.text,
+            payload.language,
+            payload.gender,
+            payload.style,
+            payload.speed,
+            payload.pitch,
+        )
         return Response(content=audio_bytes, media_type="audio/mpeg")
     except VoiceServiceError as exc:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc

@@ -151,7 +151,15 @@ class VoiceService:
             raise VoiceServiceError(self.UNSUPPORTED_LANGUAGE_MESSAGE)
         raise VoiceServiceError(" | ".join(errors))
 
-    async def synthesize(self, text: str, language: ResolvedLanguage) -> bytes:
+    async def synthesize(
+        self,
+        text: str,
+        language: ResolvedLanguage,
+        gender: str = "female",
+        style: str = "natural",
+        speed: float = 1.0,
+        pitch: float = 1.0,
+    ) -> bytes:
         if not self.settings.openai_api_key.strip():
             raise VoiceServiceError(
                 "OPENAI_API_KEY not configured; using browser Web Speech API fallback."
@@ -165,10 +173,34 @@ class VoiceService:
             from openai import AsyncOpenAI
 
             client = AsyncOpenAI(api_key=self.settings.openai_api_key.strip())
+            request = {
+                "model": self.settings.openai_tts_model,
+                "voice": "nova" if gender == "female" else "onyx",
+                "input": clean_text,
+                "speed": speed,
+            }
+            if self.settings.openai_tts_model == "gpt-4o-mini-tts":
+                style_instructions = {
+                    "natural": "Speak naturally and clearly.",
+                    "friendly": "Speak in a friendly, approachable tone.",
+                    "professional": "Speak in a professional, polished tone.",
+                    "calm": "Speak in a calm, reassuring tone.",
+                    "energetic": "Speak in an upbeat, energetic tone.",
+                }
+                pitch_instruction = (
+                    "Use a lower-pitched voice."
+                    if pitch < 1
+                    else "Use a higher-pitched voice."
+                    if pitch > 1
+                    else "Use a natural voice pitch."
+                )
+                request["instructions"] = (
+                    f"{style_instructions.get(style, style_instructions['natural'])} "
+                    f"{pitch_instruction}"
+                )
+
             response = await client.audio.speech.create(
-                model=self.settings.openai_tts_model,
-                voice="alloy",
-                input=clean_text,
+                **request,
             )
             return response.content
         except Exception as exc:

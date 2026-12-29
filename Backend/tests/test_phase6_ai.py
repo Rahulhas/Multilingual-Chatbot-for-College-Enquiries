@@ -1,3 +1,4 @@
+import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
@@ -10,6 +11,8 @@ from ai_service import (
     get_ai_provider,
 )
 from config import Settings
+from chatbot import ChatbotService
+from schemas import ChatRequest
 
 
 def make_settings(**overrides) -> Settings:
@@ -41,13 +44,18 @@ async def test_groq_provider_calls_sdk_with_low_temperature():
         choices=[SimpleNamespace(message=SimpleNamespace(content="Groq answer"))]
     )
     mock_create = AsyncMock(return_value=mock_response)
-    mock_client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=mock_create)))
+    mock_client = SimpleNamespace(
+        chat=SimpleNamespace(completions=SimpleNamespace(create=mock_create)),
+        close=AsyncMock(),
+    )
 
     with patch("groq.AsyncGroq", return_value=mock_client):
         reply = await GroqAIProvider(s).generate_reply([{"role": "user", "content": "Hi"}])
 
     assert reply == "Groq answer"
     assert mock_create.call_args.kwargs["temperature"] == 0.2
+    assert mock_create.call_args.kwargs["max_tokens"] == 512
+    mock_client.close.assert_awaited_once()
 
 
 @pytest.mark.anyio
@@ -57,12 +65,16 @@ async def test_openai_provider_calls_sdk():
         choices=[SimpleNamespace(message=SimpleNamespace(content="OpenAI answer"))]
     )
     mock_create = AsyncMock(return_value=mock_response)
-    mock_client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=mock_create)))
+    mock_client = SimpleNamespace(
+        chat=SimpleNamespace(completions=SimpleNamespace(create=mock_create)),
+        close=AsyncMock(),
+    )
 
     with patch("openai.AsyncOpenAI", return_value=mock_client):
         reply = await OpenAIAIProvider(s).generate_reply([{"role": "user", "content": "Hi"}])
 
     assert reply == "OpenAI answer"
+    mock_client.close.assert_awaited_once()
 
 
 @pytest.mark.anyio
@@ -120,3 +132,44 @@ async def test_invalid_primary_provider_falls_back_to_configured_gemini():
         )
     assert reply == "Gemini fallback"
     assert used_provider == "gemini"
+
+
+@pytest.mark.anyio
+async def test_slow_provider_times_out_before_fallback():
+    settings = make_settings(
+        ai_provider="groq",
+        groq_api_key="groq-key",
+        gemini_api_key="gemini-key",
+        ai_provider_timeout_seconds=0.01,
+        ai_generation_timeout_seconds=0.1,
+    )
+
+    async def slow_reply(*_args, **_kwargs):
+        await asyncio.sleep(1)
+
+    with (
+        patch.object(GroqAIProvider, "generate_reply", side_effect=slow_reply),
+        patch.object(GeminiAIProvider, "generate_reply", return_value="Fast fallback"),
+    ):
+        reply, provider = await generate_with_failover(
+            settings, [{"role": "user", "content": "What are the fees?"}]
+        )
+
+    assert (reply, provider) == ("Fast fallback", "gemini")
+
+
+@pytest.mark.anyio
+async def test_chat_uses_safe_message_when_all_ai_providers_fail():
+    settings = make_settings()
+    service = ChatbotService(settings)
+    service.rag_service.retrieve = AsyncMock(return_value=[])
+    service.search_provider.search = AsyncMock(return_value=[])
+
+    with patch(
+        "chatbot.generate_with_failover",
+        side_effect=AIProviderError("OpenAI quota details and provider stack trace"),
+    ):
+        response = await service.process_message(ChatRequest(message="What are the fees?"))
+
+    assert "temporarily unavailable" in response.reply
+    assert "quota details" not in response.reply

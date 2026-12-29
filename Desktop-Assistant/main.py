@@ -304,6 +304,10 @@ class DesktopAssistantApp:
                 self._update_status("stopped", "Stopped (Wake Word Disabled)")
                 self._append_log("[Paused] Enable the wake word in Settings to start listening.")
                 return
+            if self.settings.muted:
+                self._update_status("paused", "Paused (Microphone Muted)")
+                self._append_log("[Paused] Unmute the microphone to enable wake-word detection.")
+                return
             self._update_status("processing", "Initializing microphone & wake-word model...")
             self.root.update_idletasks()
             self.listener.start()
@@ -323,7 +327,10 @@ class DesktopAssistantApp:
             self._update_status("paused", "Paused (Microphone Muted)")
             self._append_log("[Paused] Microphone muted.")
         else:
-            self._update_status("listening", "Listening for Hey Arc")
+            if self.listener.is_running:
+                self._update_status("listening", "Listening for Hey Arc")
+            else:
+                self._start_listening()
             self._append_log("[Ready] Microphone unmuted.")
 
     def _display_result(self, data: dict) -> None:

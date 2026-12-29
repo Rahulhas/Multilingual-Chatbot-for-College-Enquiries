@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import re
 import uuid
 from typing import Dict, List
@@ -8,12 +9,13 @@ from ai_service import AIProviderError, generate_with_failover
 from config import Settings
 from database import Conversation, Message, User, utc_now
 from language import LanguageService
-from college_collector import slugify_college
+from college_collector import CollegeWebsiteCollector, slugify_college
 from question_classifier import classify_question, extract_institution
 from rag import RAGService
 from schemas import ChatRequest, ChatResponse, SourceCitation
 from web_search import get_search_provider
 
+logger = logging.getLogger(__name__)
 
 PROGRAM_PATTERNS = {
     "mca": re.compile(r"\bmca\b|\bmasters?\s+of\s+computer\s+applications?\b", re.IGNORECASE),
@@ -121,6 +123,12 @@ class ChatbotService:
         self.language_service = LanguageService()
         self.rag_service = RAGService(settings)
         self.search_provider = get_search_provider(settings)
+        self.college_collector = CollegeWebsiteCollector(
+            settings,
+            self.search_provider,
+            max_pages=4,
+            timeout=6.0,
+        )
 
     _guest_contexts: Dict[str, Dict[str, object]] = {}
     _guest_responses: Dict[str, ChatResponse] = {}
@@ -160,6 +168,7 @@ class ChatbotService:
             "- Never substitute facts about a different degree/program, even if they look similar.\n"
             "- If the exact answer is absent from college documents, use relevant live web evidence; prioritize official sources and label third-party information clearly.\n"
             "- If neither documents nor relevant web results support the answer, say it is unavailable instead of guessing.\n"
+            "- If an essential detail is missing or the question could refer to multiple institutions, programs, or time periods, ask one concise clarifying question before answering. Do not ask for details that the available sources can identify or that are unrelated to the question.\n"
             "- Cite factual claims with the matching source number [number]; never invent facts, search results, URLs, or citations.\n"
             "- End with a 'Related FAQs' heading and at most 2 concise related Q&A pairs. Use only provided evidence; say 'Not specified in the available sources' when an FAQ answer is unavailable.\n"
             "- Do not add generic advice, unrelated program details, or long explanations."
@@ -182,6 +191,64 @@ class ChatbotService:
                 f"[{idx}] ({src.category} | {trust_label}) {src.title}{date_info}{url_info}\n{snippet}"
             )
         return "\n\n".join(lines)
+
+    async def _search_web_sources(
+        self,
+        question: str,
+        detected_lang: str,
+        institution: str | None,
+    ) -> List[SourceCitation]:
+        sources = await self.search_provider.search(
+            question,
+            detected_lang=detected_lang,  # type: ignore[arg-type]
+        )
+        if not sources and institution:
+            sources = await self.search_provider.search(
+                f"{institution} official courses admissions fees contact",
+                detected_lang=detected_lang,  # type: ignore[arg-type]
+            )
+        if not institution:
+            return sources
+
+        official_url = await self.college_collector.discover_official_site(
+            institution,
+            detected_lang=detected_lang,
+            search_results=sources,
+        )
+        if not official_url:
+            return sources
+
+        pages = await self.college_collector.collect(institution, official_url)
+        existing_urls = {source.url for source in sources if source.url}
+        for page in pages:
+            page_url = str(page["source_url"])
+            if page_url in existing_urls:
+                continue
+            text = " ".join(str(page["text"]).split())
+            normalized_text = text.lower()
+            question_terms = [
+                term
+                for term in re.findall(r"[\w'-]{3,}", question.lower())
+                if term not in {"the", "what", "which", "how", "for", "and", "from"}
+            ]
+            match_positions = [
+                normalized_text.find(term)
+                for term in question_terms
+                if normalized_text.find(term) >= 0
+            ]
+            start = max(0, min(match_positions) - 300) if match_positions else 0
+            sources.append(
+                SourceCitation(
+                    id=f"official-site-{len(sources) + 1}",
+                    title=str(page["title"]),
+                    url=page_url,
+                    snippet=text[start : start + 1600],
+                    category="official_web",
+                    verified=True,
+                )
+            )
+            existing_urls.add(page_url)
+        return sources
 
     def _load_recent_history(
         self, db: Session, conversation: Conversation, limit: int = 8
@@ -293,16 +360,25 @@ class ChatbotService:
             previous_institution=previous_institution,
         )
 
-        rag_sources = await self.rag_service.retrieve(
-            payload.message,
-            detected_lang=detected_raw,
-            college_id=slugify_college(institution) if institution else None,
-        )
-        web_sources: List[SourceCitation] = []
-        if should_search_web(category, rag_sources):
-            web_sources = await self.search_provider.search(
+        rag_task = asyncio.create_task(
+            self.rag_service.retrieve(
                 payload.message,
                 detected_lang=detected_raw,
+                college_id=slugify_college(institution) if institution else None,
+            )
+        )
+        web_sources: List[SourceCitation] = []
+        web_searched = category in ("general", "college_specific", "comparison", "current")
+        if web_searched:
+            rag_sources, web_sources = await asyncio.gather(
+                rag_task,
+                self._search_web_sources(payload.message, detected_raw, institution),
+            )
+        else:
+            rag_sources = await rag_task
+        if not web_searched and should_search_web(category, rag_sources):
+            web_sources = await self._search_web_sources(
+                payload.message, detected_raw, institution
             )
         combined_sources = filter_relevant_sources(
             payload.message, [*rag_sources, *web_sources]
@@ -331,10 +407,34 @@ class ChatbotService:
         try:
             reply, _used_provider = await generate_with_failover(self.settings, messages)
         except AIProviderError as exc:
-            reply = (
-                f"AI service is not ready yet ({exc}). "
-                "Add at least one API key (GROQ_API_KEY, GEMINI_API_KEY, or OPENAI_API_KEY) in Backend/.env."
-            )
+            logger.error("All configured AI providers failed: %s", exc)
+            fallback_replies = {
+                "en": "AI responses are temporarily unavailable. Please try again shortly; the sources below may still help.",
+                "hi": "AI उत्तर अभी उपलब्ध नहीं हैं। कृपया थोड़ी देर बाद फिर प्रयास करें; नीचे दिए गए स्रोत उपयोगी हो सकते हैं।",
+                "kn": "AI ಉತ್ತರಗಳು ತಾತ್ಕಾಲಿಕವಾಗಿ ಲಭ್ಯವಿಲ್ಲ. ದಯವಿಟ್ಟು ಸ್ವಲ್ಪ ಸಮಯದ ನಂತರ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ; ಕೆಳಗಿನ ಮೂಲಗಳು ಸಹಾಯವಾಗಬಹುದು.",
+            }
+            reply = fallback_replies.get(target_lang, fallback_replies["en"])
+
+        if (
+            institution
+            and not self.settings.tavily_api_key.strip()
+            and not combined_sources
+        ):
+            unavailable_replies = {
+                "en": (
+                    f"I can’t verify current information for {institution} because live web search "
+                    "is not configured. Please try again after online search is enabled, or share an official link."
+                ),
+                "hi": (
+                    f"{institution} की वर्तमान जानकारी सत्यापित नहीं कर सकता क्योंकि लाइव वेब खोज "
+                    "कॉन्फ़िगर नहीं है। ऑनलाइन खोज सक्षम होने के बाद फिर प्रयास करें या आधिकारिक लिंक साझा करें।"
+                ),
+                "kn": (
+                    f"{institution} ಕುರಿತು ಪ್ರಸ್ತುತ ಮಾಹಿತಿಯನ್ನು ಪರಿಶೀಲಿಸಲು ಲೈವ್ ವೆಬ್ ಹುಡುಕಾಟ "
+                    "ಕಾನ್ಫಿಗರ್ ಆಗಿಲ್ಲ. ಆನ್‌ಲೈನ್ ಹುಡುಕಾಟ ಸಕ್ರಿಯವಾದ ನಂತರ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ ಅಥವಾ ಅಧಿಕೃತ ಲಿಂಕ್ ಹಂಚಿಕೊಳ್ಳಿ."
+                ),
+            }
+            reply = unavailable_replies.get(target_lang, unavailable_replies["en"])
 
         suggested_faqs = build_suggested_faqs(
             clean_text,

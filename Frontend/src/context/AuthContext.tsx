@@ -44,9 +44,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const login = async (email: string, password: string) => {
-    const res = await authApi.login(email, password);
-    setStoredToken(res.accessToken);
-    setUser(res.user);
+    const session = await authApi.login(email, password);
+    setStoredToken(session.accessToken);
+    setUser(session.user);
   };
 
   const register = async (
@@ -55,9 +55,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     password: string,
     preferredLanguage: LanguageCode
   ) => {
-    const res = await authApi.register(fullName, email, password, preferredLanguage);
-    setStoredToken(res.accessToken);
-    setUser(res.user);
+    const session = await authApi.register(fullName, email, password, preferredLanguage);
+    setStoredToken(session.accessToken);
+    setUser(session.user);
   };
 
   const updateProfile = async (updates: {
